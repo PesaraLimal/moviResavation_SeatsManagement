@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <title>Seat Management System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            /* Dark theme with full-bleed background image */
+            background: linear-gradient(rgba(0,0,0,0.65), rgba(0,0,0,0.75)),
+                        url('https://i.pinimg.com/736x/fa/1e/e9/fa1ee97cd41fbabbc7451e4211cbbd34.jpg');
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .landing-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="landing-card">
+                <h1 class="mb-4">🎬 Seat Management System</h1>
+                <p class="lead mb-4">Choose your entry point:</p>
+
+                <div class="d-grid gap-3">
+                    <!-- User Flow - Start with Showtime 1 for demo -->
+                    <a th:href="@{/seats/showtime/1/category-selection}" class="btn btn-primary btn-lg">
+                        🎟️ User - Book Seats (Showtime 1)
+                    </a>
+
+                    <!-- User Seat Management -->
+                    <a th:href="@{/seats/manage}" class="btn btn-warning btn-lg">
+                        🪑 Manage Seats
+                    </a>
+
+                    <!-- Admin Dashboard -->
+                    <a th:href="@{/admin/dashboard}" class="btn btn-success btn-lg">
+                        ⚙️ Admin Dashboard
+                    </a>
+
+                    <!-- Legacy Hall Selection (for testing) -->
+                    <a th:href="@{/seats/hall-selection}" class="btn btn-info btn-lg">
+                        🏛️ Legacy Hall Selection
+                    </a>
+                </div>
+
+                <div class="mt-4">
+                    <small class="text-muted">Current Showtime ID: 1 (Demo)</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

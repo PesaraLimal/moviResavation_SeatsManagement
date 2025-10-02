@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <title>Manage Hall Seats</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.7)),
+               url('https://i.pinimg.com/736x/94/a6/fa/94a6faf0ebed45512667b48cb77d8bea.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: #fff;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 15px;
+      margin: 20px 0;
+    }
+    .seat-card {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(5px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      padding: 15px;
+      text-align: center;
+      transition: transform 0.2s ease;
+    }
+    .seat-card:hover {
+      transform: translateY(-2px);
+    }
+    .seat-number {
+      font-weight: bold;
+      font-size: 1.1em;
+      margin-bottom: 5px;
+    }
+    .available { border-left: 4px solid #28a745; }
+    .booked { border-left: 4px solid #dc3545; }
+    .blocked { border-left: 4px solid #6c757d; }
+    .seat-selected { 
+      border: 2px solid #ffc107 !important; 
+      box-shadow: 0 0 10px rgba(255, 193, 7, 0.5) !important;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+    .page-header {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+    .alert {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+    .alert-success {
+      border-color: rgba(40, 167, 69, 0.5);
+      background: rgba(40, 167, 69, 0.1);
+    }
+    .alert-danger {
+      border-color: rgba(220, 53, 69, 0.5);
+      background: rgba(220, 53, 69, 0.1);
+    }
+  </style>
+</head>
+<body>
+<div class="container d-flex align-items-center justify-content-center" style="min-height: 100vh;">
+  <div class="w-100" style="max-width: 1400px;">
+    <div class="d-flex justify-content-between align-items-center mb-4 page-header">
+      <div>
+        <h1 class="mb-1" th:text="'Manage Seats - ' + ${hall.name}">Manage Seats</h1>
+        <small class="text-white-50">Create, edit, and delete seats</small>
+      </div>
+      <div>
+        <a th:href="@{/seats/manage}" class="btn btn-outline-light">Back to Management</a>
+        <a th:href="@{/seats/land}" class="btn btn-secondary">Home</a>
+      </div>
+    </div>
+
+    <!-- Success/Error Messages -->
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+      <span th:text="${success}"></span>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+      <span th:text="${error}"></span>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- Control Panel -->
+    <div class="card text-white mb-4">
+      <div class="card-header">
+        <div class="d-flex justify-content-between align-items-center">
+          <h4 class="mb-0">Seat Control Panel</h4>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openCreateSeatModal()">Create New Seat</button>
+            <button type="button" class="btn btn-outline-light btn-sm" onclick="selectAll()">Select All</button>
+            <button type="button" class="btn btn-outline-light btn-sm" onclick="clearSelections()">Clear All</button>
+            <button type="button" class="btn btn-warning btn-sm" onclick="bulkUpdateStatus('blocked')">Block Selected</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="bulkUpdateStatus('available')">Unblock Selected</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="bulkDelete()">Delete Selected</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seats Grid -->
+    <div class="card text-white mb-4">
+      <div class="card-header">
+        <h5 class="mb-0">Seat Layout (<span th:text="${#lists.size(seats)}">0</span> seats)</h5>
+      </div>
+      <div class="card-body">
+        <div class="seat-grid">
+          <div th:each="seat : ${seats}" th:classappend="'seat-card ' + ${seat.status}">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" th:id="${'seatChk' + seat.seatId}" th:value="${seat.seatId}" onchange="toggleSelection(this)">
+            </div>
+            <div class="seat-number" th:text="${seat.seatNumber}">A1</div>
+            <div class="seat-info">
+              <small th:text="${seat.category + ' - ' + seat.layout}">standard - front</small><br>
+              <small th:text="${seat.type}">Normal</small><br>
+              <small th:text="'$' + ${seat.price}">$15.00</small><br>
+              <span class="badge" th:classappend="${seat.status == 'available' ? 'bg-success' : (seat.status == 'booked' ? 'bg-danger' : 'bg-secondary')}" th:text="${#strings.toUpperCase(seat.status)}">AVAILABLE</span>
+            </div>
+            <div class="mt-2">
+              <button class="btn btn-outline-light btn-sm" type="button"
+                      th:attr="data-seat-id=${seat.seatId},data-seat-number=${seat.seatNumber},data-seat-price=${seat.price},data-seat-category=${seat.category},data-seat-layout=${seat.layout},data-seat-type=${seat.type},data-seat-status=${seat.status}"
+                      onclick="openEditModal(this)">Edit</button>
+              <form th:action="@{'/seats/seat/' + ${seat.seatId} + '/delete'}" method="post" class="d-inline" onsubmit="return confirm('Delete this seat?');">
+                <input type="hidden" name="hallId" th:value="${hall.hallId}">
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="card text-white">
+      <div class="card-body">
+        <h5>Legend:</h5>
+        <div class="d-flex gap-3">
+          <span class="badge bg-success">Available</span>
+          <span class="badge bg-danger">Booked</span>
+          <span class="badge bg-secondary">Blocked</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Create Seat Modal -->
+<div class="modal fade" id="createSeatModal" tabindex="-1" aria-labelledby="createSeatModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content" style="background:#1d1d1d;color:#fff;">
+      <div class="modal-header">
+        <h5 class="modal-title" id="createSeatModalLabel">Create New Seat</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form th:action="@{'/seats/hall/' + ${hall.hallId} + '/create-seat'}" method="post">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Seat Number *</label>
+              <input type="text" class="form-control" name="seatNumber" required placeholder="e.g., A1, BX1">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Price *</label>
+              <input type="number" step="0.01" class="form-control" name="price" required placeholder="15.00">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Category *</label>
+              <select class="form-select" name="category" required>
+                <option value="">Select Category</option>
+                <option value="standard">Standard</option>
+                <option value="box">Box</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Layout *</label>
+              <select class="form-select" name="layout" required>
+                <option value="">Select Layout</option>
+                <option value="front">Front</option>
+                <option value="middle">Middle</option>
+                <option value="back">Back</option>
+                <option value="balcony">Balcony</option>
+                <option value="box">Box</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Type *</label>
+              <select class="form-select" name="type" required>
+                <option value="">Select Type</option>
+                <option value="Normal">Normal</option>
+                <option value="Couple">Couple</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Status</label>
+              <select class="form-select" name="status">
+                <option value="available">Available</option>
+                <option value="blocked">Blocked</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Row Number</label>
+              <input type="number" class="form-control" name="rowNum" value="1" min="1">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Column Number</label>
+              <input type="number" class="form-control" name="colNum" value="1" min="1">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Seat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Seat Modal -->
+<div class="modal fade" id="editSeatModal" tabindex="-1" aria-labelledby="editSeatModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content" style="background:#1d1d1d;color:#fff;">
+      <div class="modal-header">
+        <h5 class="modal-title" id="editSeatModalLabel">Edit Seat</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="editSeatForm" method="post">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Seat Number</label>
+              <input type="text" class="form-control" id="seatNumber" disabled>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Price</label>
+              <input type="number" step="0.01" class="form-control" name="price" id="seatPrice">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Category</label>
+              <select class="form-select" name="category" id="seatCategory">
+                <option value="standard">Standard</option>
+                <option value="box">Box</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Layout</label>
+              <select class="form-select" name="layout" id="seatLayout">
+                <option value="front">Front</option>
+                <option value="middle">Middle</option>
+                <option value="back">Back</option>
+                <option value="balcony">Balcony</option>
+                <option value="box">Box</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Type</label>
+              <select class="form-select" name="type" id="seatType">
+                <option value="Normal">Normal</option>
+                <option value="Couple">Couple</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Status</label>
+              <select class="form-select" name="status" id="seatStatus">
+                <option value="available">Available</option>
+                <option value="booked">Booked</option>
+                <option value="blocked">Blocked</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden forms for bulk operations -->
+<form id="bulkUpdateForm" th:action="@{'/seats/hall/' + ${hall.hallId} + '/bulk-update-status'}" method="post" style="display: none;">
+  <div id="bulkUpdateInputs"></div>
+  <input type="hidden" name="newStatus" id="bulkUpdateStatus">
+</form>
+<form id="bulkDeleteForm" th:action="@{'/seats/hall/' + ${hall.hallId} + '/bulk-delete'}" method="post" style="display: none;">
+  <div id="bulkDeleteInputs"></div>
+</form>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const selectedSeats = new Set();
+  
+  function toggleSelection(chk) {
+    const id = chk.value;
+    const seatCard = chk.closest('.seat-card');
+    
+    if (chk.checked) {
+      selectedSeats.add(id);
+      seatCard.classList.add('seat-selected');
+    } else {
+      selectedSeats.delete(id);
+      seatCard.classList.remove('seat-selected');
+    }
+    
+    updateButtonText();
+  }
+
+  function updateButtonText() {
+    const count = selectedSeats.size;
+    const buttons = document.querySelectorAll('button[onclick*="bulkUpdateStatus"], button[onclick="bulkDelete()"]');
+    
+    buttons.forEach(btn => {
+      const originalText = btn.textContent.replace(/\s*\(\d+\)/, '');
+      btn.textContent = count > 0 ? `${originalText} (${count})` : originalText;
+    });
+  }
+
+  function selectAll() {
+    document.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+      if (!chk.checked) {
+        chk.checked = true;
+        const seatCard = chk.closest('.seat-card');
+        seatCard.classList.add('seat-selected');
+        selectedSeats.add(chk.value);
+      }
+    });
+    updateButtonText();
+  }
+
+  function clearSelections() {
+    document.querySelectorAll('input[type="checkbox"]:checked').forEach(chk => {
+      chk.checked = false;
+      const seatCard = chk.closest('.seat-card');
+      seatCard.classList.remove('seat-selected');
+    });
+    selectedSeats.clear();
+    updateButtonText();
+  }
+
+  function bulkUpdateStatus(status) {
+    if (selectedSeats.size === 0) {
+      alert('Please select at least one seat.');
+      return;
+    }
+    
+    const statusText = status === 'blocked' ? 'block' : 'unblock';
+    if (confirm(`Are you sure you want to ${statusText} ${selectedSeats.size} selected seat(s)?`)) {
+      const inputContainer = document.getElementById('bulkUpdateInputs');
+      inputContainer.innerHTML = '';
+      
+      selectedSeats.forEach(seatId => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'seatIds';
+        input.value = seatId;
+        inputContainer.appendChild(input);
+      });
+      
+      document.getElementById('bulkUpdateStatus').value = status;
+      document.getElementById('bulkUpdateForm').submit();
+    }
+  }
+
+  function bulkDelete() {
+    if (selectedSeats.size === 0) {
+      alert('Please select at least one seat to delete.');
+      return;
+    }
+    
+    if (confirm(`Are you sure you want to permanently delete ${selectedSeats.size} selected seat(s)? This action cannot be undone.`)) {
+      const inputContainer = document.getElementById('bulkDeleteInputs');
+      inputContainer.innerHTML = '';
+      
+      selectedSeats.forEach(seatId => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'seatIds';
+        input.value = seatId;
+        inputContainer.appendChild(input);
+      });
+      
+      document.getElementById('bulkDeleteForm').submit();
+    }
+  }
+
+  function openCreateSeatModal() {
+    const modal = new bootstrap.Modal(document.getElementById('createSeatModal'));
+    modal.show();
+  }
+
+  function openEditModal(btn) {
+    const seatId = btn.getAttribute('data-seat-id');
+    const hallId = [[${hall.hallId}]];
+    
+    document.getElementById('seatNumber').value = btn.getAttribute('data-seat-number');
+    document.getElementById('seatPrice').value = btn.getAttribute('data-seat-price');
+    document.getElementById('seatCategory').value = btn.getAttribute('data-seat-category');
+    document.getElementById('seatLayout').value = btn.getAttribute('data-seat-layout');
+    document.getElementById('seatType').value = btn.getAttribute('data-seat-type');
+    document.getElementById('seatStatus').value = btn.getAttribute('data-seat-status');
+    
+    const form = document.getElementById('editSeatForm');
+    form.action = `/seats/seat/${seatId}/update?hallId=${hallId}`;
+    
+    const modal = new bootstrap.Modal(document.getElementById('editSeatModal'));
+    modal.show();
+  }
+</script>
+</body>
+</html>
+
+

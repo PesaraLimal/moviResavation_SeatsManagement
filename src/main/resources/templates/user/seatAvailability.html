@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <title>Seat Selection</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      background: linear-gradient(rgba(0,0,0,0.65), rgba(0,0,0,0.75)),
+                  url('https://i.pinimg.com/736x/fa/1e/e9/fa1ee97cd41fbabbc7451e4211cbbd34.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: #fff;
+      min-height: 100vh;
+    }
+    body.box-bg {
+      background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.7)),
+                  url('https://i.pinimg.com/736x/65/c7/6b/65c76b177bf9f814fa168e03a67c63f3.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+      gap: 10px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    .seat {
+      width: 70px;
+      height: 70px;
+      border: none;
+      border-radius: 10px;
+      font-weight: bold;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .seat.available {
+      background-color: #28a745;
+      color: white;
+    }
+    .seat.available:hover {
+      background-color: #218838;
+      transform: scale(1.05);
+      box-shadow: 0 0 10px rgba(40, 167, 69, 0.5);
+    }
+    .seat.booked {
+      background-color: #dc3545;
+      color: white;
+      cursor: not-allowed;
+    }
+    .seat.selected {
+      background-color: #007bff;
+      color: white;
+      box-shadow: 0 0 15px rgba(0, 123, 255, 0.7);
+      transform: scale(1.1);
+    }
+    .seat.blocked {
+      background-color: #6c757d;
+      color: white;
+      cursor: not-allowed;
+    }
+    .screen {
+      background: linear-gradient(45deg, #333, #555);
+      color: white;
+      padding: 20px;
+      text-align: center;
+      border-radius: 10px;
+      margin: 30px auto;
+      max-width: 600px;
+      border: 2px solid #666;
+    }
+    .selection-info {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 15px;
+      margin-bottom: 20px;
+    }
+    .selected-seats-panel {
+      background: rgba(0, 123, 255, 0.1);
+      border: 1px solid #007bff;
+      border-radius: 10px;
+      padding: 15px;
+      margin-top: 20px;
+    }
+    .legend {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 15px;
+      margin-top: 20px;
+    }
+    .action-buttons {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1000;
+    }
+    /* Modal dark styling */
+    .modal-content {
+      background: #1d1d1d;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .modal-header, .modal-footer {
+      border-color: rgba(255,255,255,0.15);
+    }
+  </style>
+</head>
+<body th:classappend="${category == 'box'} ? ' box-bg' : ''">
+<div class="container py-5">
+  <!-- Success/Error Messages -->
+  <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+    <span th:text="${success}"></span>
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+    <span th:text="${error}"></span>
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+
+  <div class="text-center mb-4">
+    <h1 th:text="'Seat Selection - ' + ${hall.name}"></h1>
+    <div class="selection-info">
+      <h4 th:text="${category.toUpperCase() + ' - ' + layout.toUpperCase()}">Category - Zone</h4>
+      <p class="mb-0" th:text="'Showtime: ' + ${showtimeId}">Showtime</p>
+      <p class="mb-0 text-warning">Click on available seats (green) to select them</p>
+    </div>
+  </div>
+
+  <div class="screen mb-5">
+    <h3>🎬 SCREEN 🎬</h3>
+    <p class="mb-0 mt-2">Best view from this direction</p>
+  </div>
+
+  <!-- Selected Seats Panel -->
+  <div th:if="${selectedSeats}" class="selected-seats-panel">
+    <h5>Your Selected Seats:</h5>
+    <div th:if="${selectedSeats.empty}">
+      <p class="mb-0 text-muted">No seats selected yet. Click on available seats to select them.</p>
+    </div>
+    <div th:unless="${selectedSeats.empty}">
+      <div th:each="seat : ${selectedSeats}" class="d-inline-block me-2 mb-2">
+        <span class="badge bg-primary p-2">
+          <span th:text="${seat.seatNumber}"></span> - $<span th:text="${seat.price}"></span>
+          <button type="button" class="btn-close btn-close-white ms-1"
+                  onclick="openCancelSeatModal([[${seat.seatId}]], '[[${seat.seatNumber}]]')"
+                  style="font-size: 0.7rem;"></button>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="seat-grid mb-4">
+    <div th:each="seat : ${seats}">
+      <!-- Available Seat - Can be selected -->
+      <div th:if="${seat.status == 'available'}"
+           class="seat available"
+           th:data-seat-id="${seat.seatId}"
+           th:data-seat-number="${seat.seatNumber}"
+           th:data-price="${seat.price}"
+           onclick="selectSeat(this)"
+           th:title="'Click to select - $' + ${seat.price}">
+        <span th:text="${seat.seatNumber}">S1</span>
+      </div>
+
+      <!-- Booked Seat - Cannot be selected -->
+      <div th:if="${seat.status == 'booked'}"
+           class="seat booked"
+           th:title="'Already booked - $' + ${seat.price}">
+        <span th:text="${seat.seatNumber}">S1</span>
+      </div>
+
+      <!-- Blocked Seat - Admin blocked -->
+      <div th:if="${seat.status == 'blocked'}"
+           class="seat blocked"
+           title="This seat is temporarily unavailable">
+        <span th:text="${seat.seatNumber}">S1</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <h5>Seat Status Legend:</h5>
+    <div class="row text-center">
+      <div class="col-md-3">
+        <span class="badge bg-success me-2">■</span> Available - Click to select
+      </div>
+      <div class="col-md-3">
+        <span class="badge bg-primary me-2">■</span> Selected - Your choice
+      </div>
+      <div class="col-md-3">
+        <span class="badge bg-danger me-2">■</span> Booked - Already taken
+      </div>
+      <div class="col-md-3">
+        <span class="badge bg-secondary me-2">■</span> Blocked - Unavailable
+      </div>
+    </div>
+  </div>
+
+  <div class="text-center mt-4">
+    <div class="btn-group" role="group">
+      <a th:href="@{'/seats/showtime/' + ${showtimeId} + '/summary'}"
+         class="btn btn-warning btn-lg">
+        📋 View Summary
+      </a>
+      <a th:href="@{'/seats/showtime/' + ${showtimeId} + '/my-seats'}"
+         class="btn btn-info btn-lg">
+        ✏️ Manage My Seats
+      </a>
+      <a th:href="@{'/seats/showtime/' + ${showtimeId} + '/category/' + ${category} + '/layout-selection'}"
+         class="btn btn-secondary btn-lg">
+        🔄 Change Zone
+      </a>
+    </div>
+  </div>
+
+  <!-- Quick Action Buttons -->
+  <div class="action-buttons">
+    <div class="btn-group-vertical">
+      <button onclick="openConfirmModal()" class="btn btn-success mb-2">
+        ✅ Confirm Selection
+      </button>
+      <button onclick="openResetModal()" class="btn btn-warning mb-2">
+        🗑️ Reset Selection
+      </button>
+      <a th:href="@{'/seats/showtime/' + ${showtimeId} + '/summary'}"
+         class="btn btn-primary mb-2">
+        🛒 Checkout
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="confirmModalLabel">Confirm Your Selection</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">You are about to book the following seat(s):</p>
+        <ul id="selectedSeatList" class="list-group list-group-flush mb-3"></ul>
+        <div class="d-flex justify-content-between align-items-center pt-2">
+          <strong>Total</strong>
+          <span id="selectedSeatTotal" class="badge bg-success fs-6"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success" id="confirmBookingBtn">Confirm Booking</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 2000;">
+  <div id="actionToast" class="toast align-items-center text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="1800">
+    <div class="d-flex">
+      <div class="toast-body" id="actionToastBody">Action completed</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>
+  </div>
+  
+</div>
+
+<!-- Cancel Single Seat Modal -->
+<div class="modal fade" id="cancelSeatModal" tabindex="-1" aria-labelledby="cancelSeatModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="cancelSeatModalLabel">Remove Seat</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">Do you want to remove seat <strong id="cancelSeatNumber"></strong> from your selection?</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Keep</button>
+        <button type="button" class="btn btn-danger" id="confirmCancelSeatBtn">Remove</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Reset All Selection Modal -->
+<div class="modal fade" id="resetModal" tabindex="-1" aria-labelledby="resetModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="resetModalLabel">Reset Selection</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">This will clear all selected seats. Are you sure?</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-warning" id="confirmResetBtn">Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Store selected seats
+  let selectedSeats = new Map();
+
+  async function selectSeat(seatElement) {
+    const seatId = seatElement.getAttribute('data-seat-id');
+    const seatNumber = seatElement.getAttribute('data-seat-number');
+    const price = seatElement.getAttribute('data-price');
+
+    // Live check to avoid race condition: if another user booked it
+    try {
+      const res = await fetch(`/seats/showtime/[[${showtimeId}]]/seat/${seatId}/availability`);
+      const data = await res.json();
+      if (!data.available) {
+        seatElement.classList.remove('available');
+        seatElement.classList.remove('selected');
+        seatElement.classList.add('booked');
+        const temp = document.createElement('div');
+        temp.className = 'alert alert-danger position-fixed top-0 start-50 translate-middle-x mt-3';
+        temp.style.zIndex = '2000';
+        temp.textContent = 'This seat was just booked by someone else.';
+        document.body.appendChild(temp);
+        setTimeout(() => window.location.reload(), 900);
+        return;
+      }
+    } catch (e) {
+      // if check fails, be safe and stop selection
+      return;
+    }
+
+    if (selectedSeats.has(seatId)) {
+      // Deselect seat
+      seatElement.classList.remove('selected');
+      selectedSeats.delete(seatId);
+      updateSelectedSeatsPanel();
+    } else {
+      // Select seat
+      seatElement.classList.add('selected');
+      selectedSeats.set(seatId, {
+        seatNumber: seatNumber,
+        price: price
+      });
+      updateSelectedSeatsPanel();
+    }
+  }
+
+  function updateSelectedSeatsPanel() {
+    // This function would update the selected seats panel
+    // For now, we'll just log the selection
+    console.log('Selected seats:', Array.from(selectedSeats.entries()));
+  }
+
+  function cancelSeat(seatId) {
+    // Remove from selected seats
+    selectedSeats.delete(seatId.toString());
+
+    // Remove visual selection
+    const seatElement = document.querySelector(`[data-seat-id="${seatId}"]`);
+    if (seatElement) {
+      seatElement.classList.remove('selected');
+    }
+
+    updateSelectedSeatsPanel();
+  }
+
+  // Cancel single seat flow via modal
+  let seatIdPendingCancel = null;
+  function openCancelSeatModal(seatId, seatNumber) {
+    seatIdPendingCancel = seatId;
+    document.getElementById('cancelSeatNumber').textContent = seatNumber;
+    const modal = new bootstrap.Modal(document.getElementById('cancelSeatModal'));
+    modal.show();
+    const btn = document.getElementById('confirmCancelSeatBtn');
+    btn.onclick = function () {
+      cancelSeat(seatIdPendingCancel);
+      modal.hide();
+    };
+  }
+
+  // Reset all selections via modal
+  function openResetModal() {
+    if (selectedSeats.size === 0) {
+      const temp = document.createElement('div');
+      temp.className = 'alert alert-warning position-fixed top-0 start-50 translate-middle-x mt-3';
+      temp.style.zIndex = '2000';
+      temp.textContent = 'No seats selected to reset.';
+      document.body.appendChild(temp);
+      setTimeout(() => temp.remove(), 1800);
+      return;
+    }
+    const modal = new bootstrap.Modal(document.getElementById('resetModal'));
+    modal.show();
+    const btn = document.getElementById('confirmResetBtn');
+    btn.onclick = function () {
+      document.querySelectorAll('.seat.selected').forEach(seat => seat.classList.remove('selected'));
+      selectedSeats.clear();
+      updateSelectedSeatsPanel();
+      modal.hide();
+
+      // Show success toast
+      const toastBody = document.getElementById('actionToastBody');
+      toastBody.textContent = 'All selections cleared successfully';
+      const toastEl = document.getElementById('actionToast');
+      toastEl.classList.remove('text-bg-danger');
+      toastEl.classList.add('text-bg-success');
+      const toast = new bootstrap.Toast(toastEl);
+      toast.show();
+    };
+  }
+
+  function openConfirmModal() {
+    if (selectedSeats.size === 0) {
+      const temp = document.createElement('div');
+      temp.className = 'alert alert-warning position-fixed top-0 start-50 translate-middle-x mt-3';
+      temp.style.zIndex = '2000';
+      temp.textContent = 'Please select at least one seat before confirming.';
+      document.body.appendChild(temp);
+      setTimeout(() => temp.remove(), 1800);
+      return;
+    }
+
+    const list = document.getElementById('selectedSeatList');
+    list.innerHTML = '';
+    let total = 0;
+    selectedSeats.forEach((seatData) => {
+      const li = document.createElement('li');
+      li.className = 'list-group-item bg-transparent text-white d-flex justify-content-between';
+      li.innerHTML = `<span>${seatData.seatNumber}</span><span>$${Number(seatData.price).toFixed(2)}</span>`;
+      list.appendChild(li);
+      total += Number(seatData.price);
+    });
+    document.getElementById('selectedSeatTotal').textContent = `$${total.toFixed(2)}`;
+
+    const modal = new bootstrap.Modal(document.getElementById('confirmModal'));
+    modal.show();
+
+    const confirmBtn = document.getElementById('confirmBookingBtn');
+    confirmBtn.onclick = async function () {
+      // Verify each seat is still available before booking
+      const seatIds = Array.from(selectedSeats.keys());
+      const results = await Promise.all(seatIds.map(id => fetch(`/seats/showtime/[[${showtimeId}]]/seat/${id}/availability`).then(r => r.json()).catch(() => ({ available: false }))));
+      if (results.some(r => !r.available)) {
+        const temp = document.createElement('div');
+        temp.className = 'alert alert-warning position-fixed top-0 start-50 translate-middle-x mt-3';
+        temp.style.zIndex = '2000';
+        temp.textContent = 'Some seats became unavailable. Refreshing...';
+        document.body.appendChild(temp);
+        setTimeout(() => window.location.reload(), 900);
+        return;
+      }
+
+      // Batch POST all selected seats, then redirect to My Seats with success banner
+      try {
+        await Promise.all(seatIds.map(id => bookSeat(id)));
+        const idList = seatIds.join(',');
+        window.location.href = '/seats/showtime/[[${showtimeId}]]/my-seats?confirmed=1&seatIds=' + encodeURIComponent(idList);
+      } catch (e) {
+        const temp = document.createElement('div');
+        temp.className = 'alert alert-danger position-fixed top-0 start-50 translate-middle-x mt-3';
+        temp.style.zIndex = '2000';
+        temp.textContent = 'Failed to confirm selection. Please try again.';
+        document.body.appendChild(temp);
+        setTimeout(() => temp.remove(), 2200);
+      }
+    };
+  }
+
+  function bookSeat(seatId) {
+    // POST selection including required params for backend redirect
+    const category = '[[${category}]]';
+    const layout = '[[${layout}]]';
+    const url = `/seats/showtime/[[${showtimeId}]]/seat/${seatId}/select?category=${encodeURIComponent(category)}&layout=${encodeURIComponent(layout)}`;
+    return fetch(url, { method: 'POST' });
+  }
+
+  function clearAllSelections() {
+    if (selectedSeats.size === 0) {
+      alert('No seats selected to clear.');
+      return;
+    }
+
+    if (confirm('Clear all selected seats?')) {
+      // Remove visual selection from all seats
+      document.querySelectorAll('.seat.selected').forEach(seat => {
+        seat.classList.remove('selected');
+      });
+
+      // Clear the selected seats map
+      selectedSeats.clear();
+      updateSelectedSeatsPanel();
+
+      alert('All selections cleared.');
+    }
+  }
+
+  // Add hover effects
+  document.addEventListener('DOMContentLoaded', function() {
+    const availableSeats = document.querySelectorAll('.seat.available');
+
+    availableSeats.forEach(seat => {
+      seat.addEventListener('mouseenter', function() {
+        if (!this.classList.contains('selected')) {
+          this.style.transform = 'scale(1.05)';
+          this.style.boxShadow = '0 0 10px rgba(40, 167, 69, 0.7)';
+        }
+      });
+
+      seat.addEventListener('mouseleave', function() {
+        if (!this.classList.contains('selected')) {
+          this.style.transform = 'scale(1)';
+          this.style.boxShadow = 'none';
+        }
+      });
+    });
+  });
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
